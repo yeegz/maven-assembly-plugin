@@ -44,6 +44,7 @@ import org.codehaus.plexus.archiver.util.DefaultArchivedFileSet;
 import org.codehaus.plexus.archiver.util.DefaultFileSet;
 import org.codehaus.plexus.components.io.fileselectors.FileInfo;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
+import org.codehaus.plexus.components.io.functions.ContentSupplier;
 import org.codehaus.plexus.components.io.resources.PlexusIoResource;
 import org.codehaus.plexus.components.io.resources.PlexusIoResourceCollection;
 import org.slf4j.Logger;
@@ -644,10 +645,12 @@ public class AssemblyProxyArchiver implements Archiver {
     }
 
     private boolean acceptFile(final File inputFile) {
+        return acceptFile(new DefaultFileInfo(inputFile), inputFile);
+    }
+
+    private boolean acceptFile(final FileInfo fileInfo, final File inputFile) {
         if (!Boolean.TRUE.equals(inPublicApi.get())) {
             if (selectors != null) {
-                final FileInfo fileInfo = new DefaultFileInfo(inputFile);
-
                 for (final FileSelector selector : selectors) {
                     try {
                         if (!selector.isSelected(fileInfo)) {
@@ -670,7 +673,8 @@ public class AssemblyProxyArchiver implements Archiver {
     @Override
     public void addResource(final PlexusIoResource resource, final String destFileName, final int permissions) {
         File file = new File(resource.getName()); // zOMG.
-        if (acceptFile(file)) {
+        // the selectors read what the resource adds to the archive, e.g. the filtered content, not the file
+        if (acceptFile(new DefaultFileInfo(file, resource::getContents), file)) {
 
             inPublicApi.set(Boolean.TRUE);
             try {
@@ -819,12 +823,22 @@ public class AssemblyProxyArchiver implements Archiver {
 
         private final File inputFile;
 
+        private final ContentSupplier contentSupplier;
+
         DefaultFileInfo(final File inputFile) {
+            this(inputFile, null);
+        }
+
+        DefaultFileInfo(final File inputFile, final ContentSupplier contentSupplier) {
             this.inputFile = inputFile;
+            this.contentSupplier = contentSupplier;
         }
 
         @Override
         public InputStream getContents() throws IOException {
+            if (contentSupplier != null) {
+                return contentSupplier.getContents();
+            }
             return Files.newInputStream(inputFile.toPath());
         }
 

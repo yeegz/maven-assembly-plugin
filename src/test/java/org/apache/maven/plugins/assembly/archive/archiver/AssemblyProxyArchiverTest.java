@@ -18,8 +18,11 @@
  */
 package org.apache.maven.plugins.assembly.archive.archiver;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -35,6 +38,8 @@ import org.codehaus.plexus.archiver.util.DefaultFileSet;
 import org.codehaus.plexus.components.io.fileselectors.FileInfo;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
 import org.codehaus.plexus.components.io.functions.InputStreamTransformer;
+import org.codehaus.plexus.components.io.resources.PlexusIoResource;
+import org.codehaus.plexus.components.io.resources.ResourceFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -159,6 +164,34 @@ class AssemblyProxyArchiverTest {
         archiver.createArchive();
 
         assertEquals(1, counter.getCount());
+    }
+
+    @Test
+    void addResourceShowsSelectorsTheContentOfTheResource() throws Exception {
+        final Archiver delegate = mock(Archiver.class);
+
+        final List<String> selectedContents = new ArrayList<>();
+        final List<FileSelector> selectors = Collections.singletonList(fileInfo -> {
+            try (BufferedReader reader =
+                    new BufferedReader(new InputStreamReader(fileInfo.getContents(), StandardCharsets.UTF_8))) {
+                selectedContents.add(reader.readLine());
+            }
+            return true;
+        });
+
+        final AssemblyProxyArchiver archiver =
+                new AssemblyProxyArchiver("", delegate, null, selectors, null, new File("."));
+
+        final File inputFile = new File(temporaryFolder, "file.txt");
+        Files.write(inputFile.toPath(), Collections.singletonList("raw"), StandardCharsets.UTF_8);
+        // like a <file> entry with <filtered>true</filtered>
+        final PlexusIoResource resource = ResourceFactory.createResource(
+                inputFile, (res, in) -> new ByteArrayInputStream("filtered".getBytes(StandardCharsets.UTF_8)));
+
+        archiver.addResource(resource, "file.txt", 0644);
+
+        assertEquals(Collections.singletonList("filtered"), selectedContents);
+        verify(delegate).addResource(resource, "file.txt", 0644);
     }
 
     @Test
